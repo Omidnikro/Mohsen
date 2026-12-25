@@ -37,11 +37,16 @@ jobs:
           84831b9409646a918e30573bab4c9c91346d8abd
           EOF
           SDKMANAGER=$(command -v sdkmanager || ls "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n 1 || true)
-          if [ -n "$SDKMANAGER" ]; then
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::warning::sdkmanager not found under $SDK_ROOT"
+          else
             set +o pipefail
             yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
-            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-37.0" "build-tools;37.0.0" || true
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-37.0" "build-tools;37.0.0" > /tmp/sdk_install.log 2>&1 || \
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-37" "build-tools;37.0.0" >> /tmp/sdk_install.log 2>&1 || \
+            echo "::warning::sdkmanager output: $(tail -n 10 /tmp/sdk_install.log | tr '\n' ' ')"
           fi
+          ls -la "$SDK_ROOT/platforms" || true
 
       - name: Set up Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
@@ -62,12 +67,20 @@ jobs:
           fi
 
       - name: Build Debug APK
+        shell: bash
         run: |
+          set +e
           if [ -f gradlew ]; then
             chmod +x gradlew
-            ./gradlew :app:assembleDebug --no-daemon
+            ./gradlew :app:assembleDebug --no-daemon --no-configuration-cache 2>&1 | tee build.log
           else
-            gradle :app:assembleDebug --no-daemon
+            gradle :app:assembleDebug --no-daemon --no-configuration-cache 2>&1 | tee build.log
+          fi
+          STATUS=${PIPESTATUS[0]}
+          if [ "$STATUS" -ne 0 ]; then
+            ERR_SUMMARY=$(grep -E "FAILURE:|What went wrong:|> |e: |FAILED|Could not|No matching|Task .* failed" build.log | tail -n 25 | tr '\n' ' ' | cut -c 1-900)
+            echo "::error title=Gradle Build Error::$ERR_SUMMARY"
+            exit "$STATUS"
           fi
           cp app/build/outputs/apk/debug/app-debug.apk MohsenDarsKhan-v2.0.apk
 
