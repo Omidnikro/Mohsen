@@ -72,9 +72,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.ClassSession
 import com.example.data.Course
+import com.example.data.FormulaUpdatesPack
 import com.example.data.NoteType
 import com.example.data.StudyNote
 import com.example.data.currentPersianDayIndex
+import com.example.data.formatNumber
 import com.example.i18n.LocalAppStrings
 import com.example.ui.components.AccountingCheatSheetDialog
 import com.example.ui.components.CourseFormDialog
@@ -83,6 +85,7 @@ import com.example.ui.components.LanguageTogglePill
 import com.example.ui.components.NoteFormDialog
 import com.example.ui.components.ProfileSettingsDialog
 import com.example.ui.components.SessionFormDialog
+import com.example.ui.components.UpdateCenterDialog
 import com.example.ui.components.openTelegram
 import com.example.ui.screens.CourseDetailScreen
 import com.example.ui.screens.CoursesScreen
@@ -97,6 +100,7 @@ enum class MainTab { HOME, COURSES, SCHEDULE, NOTES }
 @Composable
 fun MainApp(
     viewModel: StudyViewModel,
+    isSignedIn: Boolean,
     userDisplayName: String,
     userEmail: String,
 ) {
@@ -112,6 +116,9 @@ fun MainApp(
     val notesState by viewModel.notesState.collectAsStateWithLifecycle()
     val isSeeding by viewModel.isSeeding.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
+    val offlinePackApplied by viewModel.offlinePackApplied.collectAsStateWithLifecycle()
+    val isUpdatingFormulas by viewModel.isUpdatingFormulas.collectAsStateWithLifecycle()
+    val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
 
     var currentTab by remember { mutableStateOf(MainTab.HOME) }
     var selectedCourseId by remember { mutableStateOf<String?>(null) }
@@ -131,6 +138,7 @@ fun MainApp(
     var noteDefaultType by remember { mutableStateOf(NoteType.TIP) }
 
     var showCheatSheet by remember { mutableStateOf(false) }
+    var showUpdatesDialog by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(viewModel) {
@@ -139,6 +147,9 @@ fun MainApp(
                 UiEvent.Saved -> strings.savedSuccess
                 UiEvent.Deleted -> strings.deletedSuccess
                 UiEvent.StarterLoaded -> strings.starterLoadedMsg
+                is UiEvent.FormulasAdded -> "${formatNumber(event.count, strings.isPersian)} ${strings.formulasAddedFmt}"
+                UiEvent.NoNewFormulas -> strings.noNewFormulasMsg
+                UiEvent.SyncedToCloud -> strings.syncSuccessMsg
                 is UiEvent.ShowError -> "${strings.errorPrefix}: ${event.message}"
             }
             snackbarHostState.showSnackbar(msg)
@@ -157,7 +168,7 @@ fun MainApp(
         courses.firstOrNull { it.id == selectedCourseId }
     }
 
-    val isLoadingInitial = coursesState is UiState.Loading || sessionsState is UiState.Loading || notesState is UiState.Loading
+    val isLoadingInitial = viewModel.isCloudMode && (coursesState is UiState.Loading || sessionsState is UiState.Loading || notesState is UiState.Loading)
     val streamError = (coursesState as? UiState.Error)?.message
         ?: (sessionsState as? UiState.Error)?.message
         ?: (notesState as? UiState.Error)?.message
@@ -444,6 +455,8 @@ fun MainApp(
                                 when (tab) {
                                     MainTab.HOME -> HomeScreen(
                                         studentName = userDisplayName.ifBlank { prefs?.studentName ?: "" },
+                                        isSignedIn = isSignedIn,
+                                        offlinePackApplied = offlinePackApplied,
                                         courses = courses,
                                         sessions = sessions,
                                         notes = notes,
@@ -461,6 +474,7 @@ fun MainApp(
                                             showNoteDialog = true
                                         },
                                         onOpenCheatSheet = { showCheatSheet = true },
+                                        onOpenUpdates = { showUpdatesDialog = true },
                                         onNavigateToSchedule = { currentTab = MainTab.SCHEDULE },
                                         onNavigateToNotes = { currentTab = MainTab.NOTES },
                                         onOpenCourse = { id -> selectedCourseId = id },
@@ -518,6 +532,7 @@ fun MainApp(
                                         onTogglePin = { viewModel.toggleNotePinned(it) },
                                         onToggleComplete = { viewModel.toggleNoteCompleted(it) },
                                         onOpenCheatSheet = { showCheatSheet = true },
+                                        onOpenUpdates = { showUpdatesDialog = true },
                                     )
                                 }
                             }
@@ -623,14 +638,35 @@ fun MainApp(
         AccountingCheatSheetDialog(onDismiss = { showCheatSheet = false })
     }
 
+    if (showUpdatesDialog) {
+        val isOnline = remember(showUpdatesDialog) { FormulaUpdatesPack.isOnline(context) }
+        UpdateCenterDialog(
+            isSignedIn = isSignedIn,
+            userEmail = userEmail,
+            isOnline = isOnline,
+            offlinePackApplied = offlinePackApplied,
+            isUpdating = isUpdatingFormulas,
+            isSyncing = isSyncing,
+            onApplyOfflinePack = { viewModel.applyOfflineFormulaUpdate() },
+            onFetchRemotePack = { url -> viewModel.fetchOnlineFormulaUpdate(url) },
+            onSyncLocalToCloud = { viewModel.syncLocalToCloud() },
+            onGoogleSignedIn = { showUpdatesDialog = false },
+            onDismiss = { showUpdatesDialog = false },
+        )
+    }
+
     if (showProfileDialog) {
         ProfileSettingsDialog(
+            isSignedIn = isSignedIn,
             displayName = userDisplayName,
             email = userEmail,
             language = language,
             isSeeding = isSeeding,
+            isSyncing = isSyncing,
             onSetLanguage = { viewModel.setLanguage(it) },
+            onOpenUpdates = { showUpdatesDialog = true },
             onLoadStarter = { viewModel.seedStarterCurriculum() },
+            onSyncToCloud = { viewModel.syncLocalToCloud() },
             onSignOut = { performSignOut(context, scope) },
             onDismiss = { showProfileDialog = false },
         )

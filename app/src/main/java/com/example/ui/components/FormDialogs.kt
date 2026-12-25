@@ -797,16 +797,26 @@ fun NoteFormDialog(
 
 @Composable
 fun ProfileSettingsDialog(
+    isSignedIn: Boolean,
     displayName: String,
     email: String,
     language: String,
     isSeeding: Boolean,
+    isSyncing: Boolean,
     onSetLanguage: (String) -> Unit,
+    onOpenUpdates: () -> Unit,
     onLoadStarter: () -> Unit,
+    onSyncToCloud: () -> Unit,
     onSignOut: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val strings = LocalAppStrings.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val credentialManager = remember(context) { androidx.credentials.CredentialManager.create(context) }
+    var authLoading by remember { mutableStateOf(false) }
+    var authError by remember { mutableStateOf<String?>(null) }
+
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(28.dp),
@@ -818,34 +828,109 @@ fun ProfileSettingsDialog(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
                     .padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(strings.profileTitle, style = MaterialTheme.typography.titleLarge)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(strings.profileTitle, style = MaterialTheme.typography.titleLarge)
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        ) {
+                            Text(
+                                text = strings.versionBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Rounded.Close, contentDescription = strings.close)
                     }
                 }
 
-                // Account summary
+                // Mode & Account summary
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(strings.signedInAs, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         Text(
-                            text = displayName.ifBlank { strings.studentDefaultName },
-                            style = MaterialTheme.typography.titleMedium,
+                            text = if (isSignedIn) strings.modeCloudLabel else strings.modeOfflineLabel,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
                         )
-                        if (email.isNotBlank()) {
-                            Text(email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (isSignedIn) {
+                            Text(
+                                text = displayName.ifBlank { strings.studentDefaultName },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            if (email.isNotBlank()) {
+                                Text(email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        } else {
+                            Text(
+                                text = strings.optionalCloudDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (authError != null) {
+                            Text(authError!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
+                        if (!isSignedIn) {
+                            Button(
+                                onClick = {
+                                    authError = null
+                                    authLoading = true
+                                    com.example.ui.onGoogleSignInClicked(
+                                        context = context,
+                                        credentialManager = credentialManager,
+                                        onAuthSuccess = {
+                                            authLoading = false
+                                            onDismiss()
+                                        },
+                                        onAuthError = { msg ->
+                                            authLoading = false
+                                            authError = msg
+                                        },
+                                        scope = scope,
+                                        onAuthCancelled = { authLoading = false },
+                                    )
+                                },
+                                enabled = !authLoading,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth().testTag("profile_google_signin_button"),
+                            ) {
+                                Text(if (authLoading) strings.signingIn else strings.signInWithGoogle)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = {
+                                    onSyncToCloud()
+                                    onDismiss()
+                                },
+                                enabled = !isSyncing,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(strings.syncLocalToCloudBtn)
+                            }
                         }
                     }
                 }
@@ -868,6 +953,30 @@ fun ProfileSettingsDialog(
                         label = { Text("English (LTR)") },
                         modifier = Modifier.weight(1f),
                     )
+                }
+
+                // Open Formula & Content Updates Center
+                Surface(
+                    onClick = {
+                        onDismiss()
+                        onOpenUpdates()
+                    },
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(strings.updatesTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(strings.updatesSubtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
 
                 // Telegram @omidnikro banner
@@ -898,18 +1007,20 @@ fun ProfileSettingsDialog(
                     }
                 }
 
-                Spacer(Modifier.height(4.dp))
-                OutlinedButton(
-                    onClick = {
-                        onDismiss()
-                        onSignOut()
-                    },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.fillMaxWidth().testTag("sign_out_button"),
-                ) {
-                    Icon(Icons.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(strings.signOut)
+                if (isSignedIn) {
+                    Spacer(Modifier.height(2.dp))
+                    OutlinedButton(
+                        onClick = {
+                            onDismiss()
+                            onSignOut()
+                        },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.fillMaxWidth().testTag("sign_out_button"),
+                    ) {
+                        Icon(Icons.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings.signOut)
+                    }
                 }
             }
         }

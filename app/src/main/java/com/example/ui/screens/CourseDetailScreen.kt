@@ -64,6 +64,7 @@ import com.example.data.formatNumber
 import com.example.data.formatTimeMinutes
 import com.example.i18n.LocalAppStrings
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.RichStudyText
 import com.example.ui.components.categoryLabel
 import com.example.ui.components.noteTypeIcon
 import com.example.ui.components.noteTypeLabel
@@ -405,10 +406,9 @@ fun CourseDetailScreen(
                             style = MaterialTheme.typography.titleSmall,
                             textDecoration = if (note.completed) TextDecoration.LineThrough else TextDecoration.None,
                         )
-                        Text(
+                        RichStudyText(
                             text = note.displayBody(strings.isPersian),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            accentColor = accent,
                         )
                     }
                 }

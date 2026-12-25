@@ -542,6 +542,157 @@ class StudyRepository(
         }
     }
 
+    suspend fun mergeFormulaItems(
+        userId: String,
+        courses: List<Course>,
+        existingNotes: List<StudyNote>,
+        items: List<FormulaUpdateItem>,
+    ): Result<Int> {
+        val batchPath = "users/$userId/batch_formulas"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            val existingTitles = existingNotes.map { it.titleFa.trim().lowercase() }.toMutableSet()
+            val fallbackCourse = courses.firstOrNull() ?: return Result.success(0)
+            val batch = db.batch()
+            var added = 0
+            val root = userDoc(uid)
+            items.forEach { item ->
+                val key = item.titleFa.trim().lowercase()
+                if (key.isEmpty() || key in existingTitles) return@forEach
+                val target = courses.firstOrNull {
+                    it.titleFa.contains(item.courseKeywordFa) ||
+                        it.titleEn.contains(item.courseKeywordEn, ignoreCase = true)
+                } ?: fallbackCourse
+                existingTitles.add(key)
+                val ref = root.collection("notes").document()
+                batch.set(
+                    ref,
+                    mapOf(
+                        "userId" to uid,
+                        "courseId" to target.id.take(128),
+                        "courseTitleFa" to target.titleFa.take(120),
+                        "courseTitleEn" to target.titleEn.take(120),
+                        "colorHex" to normalizeHex(target.colorHex),
+                        "titleFa" to item.titleFa.take(150),
+                        "titleEn" to item.titleEn.take(150),
+                        "bodyFa" to item.bodyFa.take(4000),
+                        "bodyEn" to item.bodyEn.take(4000),
+                        "noteType" to item.noteType.code,
+                        "pinned" to item.pinned,
+                        "completed" to false,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                )
+                added++
+            }
+            if (added > 0) batch.commit().await()
+            Result.success(added)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, batchPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun syncSnapshotToCloud(
+        userId: String,
+        snapshot: LocalStudySnapshot,
+        existingCourses: List<Course>,
+        existingNotes: List<StudyNote>,
+    ): Result<Unit> {
+        val batchPath = "users/$userId/batch_sync"
+        return runSafeWrite(OperationType.WRITE, batchPath) {
+            val uid = requireUserId()
+            check(uid == userId)
+            val root = userDoc(uid)
+            val batch = db.batch()
+            val courseIdMap = mutableMapOf<String, String>()
+            val existingCourseByTitle = existingCourses.associateBy { it.titleFa.trim().lowercase() }
+
+            snapshot.courses.forEach { c ->
+                val existing = existingCourseByTitle[c.titleFa.trim().lowercase()]
+                if (existing != null) {
+                    courseIdMap[c.id] = existing.id
+                } else {
+                    val ref = root.collection("courses").document()
+                    courseIdMap[c.id] = ref.id
+                    batch.set(
+                        ref,
+                        mapOf(
+                            "userId" to uid,
+                            "titleFa" to c.titleFa.take(120),
+                            "titleEn" to c.titleEn.take(120),
+                            "professor" to c.professor.take(120),
+                            "category" to c.category,
+                            "credits" to c.credits.coerceIn(1L, 6L),
+                            "colorHex" to normalizeHex(c.colorHex),
+                            "room" to c.room.take(80),
+                            "progressPercent" to c.progressPercent.coerceIn(0L, 100L),
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp(),
+                        )
+                    )
+                }
+            }
+
+            val existingNoteTitles = existingNotes.map { it.titleFa.trim().lowercase() }.toSet()
+            snapshot.notes.forEach { n ->
+                if (n.titleFa.trim().lowercase() in existingNoteTitles) return@forEach
+                val mappedCourseId = courseIdMap[n.courseId] ?: return@forEach
+                val ref = root.collection("notes").document()
+                batch.set(
+                    ref,
+                    mapOf(
+                        "userId" to uid,
+                        "courseId" to mappedCourseId,
+                        "courseTitleFa" to n.courseTitleFa.take(120),
+                        "courseTitleEn" to n.courseTitleEn.take(120),
+                        "colorHex" to normalizeHex(n.colorHex),
+                        "titleFa" to n.titleFa.take(150),
+                        "titleEn" to n.titleEn.take(150),
+                        "bodyFa" to n.bodyFa.take(4000),
+                        "bodyEn" to n.bodyEn.take(4000),
+                        "noteType" to n.noteType,
+                        "pinned" to n.pinned,
+                        "completed" to n.completed,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                )
+            }
+
+            if (existingCourses.isEmpty()) {
+                snapshot.sessions.forEach { s ->
+                    val mappedCourseId = courseIdMap[s.courseId] ?: return@forEach
+                    val ref = root.collection("sessions").document()
+                    batch.set(
+                        ref,
+                        mapOf(
+                            "userId" to uid,
+                            "courseId" to mappedCourseId,
+                            "courseTitleFa" to s.courseTitleFa.take(120),
+                            "courseTitleEn" to s.courseTitleEn.take(120),
+                            "professor" to s.professor.take(120),
+                            "colorHex" to normalizeHex(s.colorHex),
+                            "dayOfWeek" to s.dayOfWeek.coerceIn(0L, 6L),
+                            "startMinutes" to s.startMinutes.coerceIn(0L, 1439L),
+                            "endMinutes" to s.endMinutes.coerceIn(s.startMinutes + 1L, 1440L),
+                            "room" to s.room.take(80),
+                            "sessionType" to s.sessionType,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp(),
+                        )
+                    )
+                }
+            }
+
+            batch.commit().await()
+        }
+    }
+
     private suspend fun runSafeWrite(
         op: OperationType,
         path: String,

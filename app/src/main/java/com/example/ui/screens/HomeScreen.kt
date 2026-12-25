@@ -8,10 +8,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,7 +30,10 @@ import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Class
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Person
@@ -70,6 +75,7 @@ import com.example.data.formatNumber
 import com.example.data.formatTimeMinutes
 import com.example.i18n.LocalAppStrings
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.RichStudyText
 import com.example.ui.components.TelegramBannerCard
 import com.example.ui.components.noteTypeIcon
 import com.example.ui.components.noteTypeLabel
@@ -79,6 +85,8 @@ import com.example.ui.theme.parseHexColor
 @Composable
 fun HomeScreen(
     studentName: String,
+    isSignedIn: Boolean,
+    offlinePackApplied: Boolean,
     courses: List<Course>,
     sessions: List<ClassSession>,
     notes: List<StudyNote>,
@@ -88,6 +96,7 @@ fun HomeScreen(
     onAddCourse: () -> Unit,
     onAddNote: () -> Unit,
     onOpenCheatSheet: () -> Unit,
+    onOpenUpdates: () -> Unit,
     onNavigateToSchedule: () -> Unit,
     onNavigateToNotes: () -> Unit,
     onOpenCourse: (String) -> Unit,
@@ -147,17 +156,45 @@ fun HomeScreen(
                                 .align(Alignment.BottomStart)
                                 .padding(16.dp),
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.secondary,
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    text = strings.universityTag,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                )
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.secondary,
+                                ) {
+                                    Text(
+                                        text = strings.universityTag,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color.White.copy(alpha = 0.22f),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            if (isSignedIn) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
+                                            contentDescription = if (isSignedIn) strings.modeCloudLabel else strings.modeOfflineLabel,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(12.dp),
+                                        )
+                                        Text(
+                                            text = strings.versionBadge,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                        )
+                                    }
+                                }
                             }
                             Spacer(Modifier.height(6.dp))
                             Text(
@@ -307,6 +344,53 @@ fun HomeScreen(
                     onClick = onOpenCheatSheet,
                     modifier = Modifier.weight(1f).testTag("home_cheat_sheet_button"),
                 )
+            }
+        }
+
+        // Optional Offline/Online Formula Updates v2.0 Banner
+        item {
+            Surface(
+                onClick = onOpenUpdates,
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                modifier = Modifier.fillMaxWidth().testTag("home_updates_banner"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.primary),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (offlinePackApplied) Icons.Rounded.CheckCircle else Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = strings.updatesTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        Text(
+                            text = if (offlinePackApplied) strings.offlinePackApplied else strings.updatesSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
 
@@ -536,18 +620,18 @@ fun HomeScreen(
                     tonalElevation = 1.dp,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Row(modifier = Modifier.fillMaxWidth()) {
+                    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                         Box(
                             modifier = Modifier
                                 .width(6.dp)
-                                .height(92.dp)
+                                .fillMaxHeight()
                                 .background(accent)
                         )
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -571,15 +655,14 @@ fun HomeScreen(
                             Text(
                                 text = note.displayTitle(strings.isPersian),
                                 style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
+                            RichStudyText(
                                 text = note.displayBody(strings.isPersian),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
+                                accentColor = accent,
+                                compactPreview = true,
                             )
                         }
                     }
