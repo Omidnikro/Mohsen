@@ -1,0 +1,184 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidColorHex(hex) {
+      return hex is string && hex.size() == 7 && hex.matches('^#[0-9A-Fa-f]{6}$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Validation Blueprints ---
+
+    function isValidUserPrefs(data, userId) {
+      return data.userId == userId &&
+        data.language in ['fa', 'en'] &&
+        data.studentName is string && data.studentName.size() <= 100 &&
+        data.university is string && data.university.size() <= 140 &&
+        data.seeded is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCourse(data, userId) {
+      return data.userId == userId &&
+        data.titleFa is string && data.titleFa.size() >= 1 && data.titleFa.size() <= 120 &&
+        data.titleEn is string && data.titleEn.size() <= 120 &&
+        data.professor is string && data.professor.size() <= 120 &&
+        data.category in ['MAJOR', 'BASIC', 'GENERAL'] &&
+        data.credits is int && data.credits >= 1 && data.credits <= 6 &&
+        isValidColorHex(data.colorHex) &&
+        data.room is string && data.room.size() <= 80 &&
+        data.progressPercent is int && data.progressPercent >= 0 && data.progressPercent <= 100 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidClassSession(data, userId) {
+      return data.userId == userId &&
+        data.courseId is string && data.courseId.size() >= 1 && data.courseId.size() <= 128 &&
+        data.courseTitleFa is string && data.courseTitleFa.size() >= 1 && data.courseTitleFa.size() <= 120 &&
+        data.courseTitleEn is string && data.courseTitleEn.size() <= 120 &&
+        data.professor is string && data.professor.size() <= 120 &&
+        isValidColorHex(data.colorHex) &&
+        data.dayOfWeek is int && data.dayOfWeek >= 0 && data.dayOfWeek <= 6 &&
+        data.startMinutes is int && data.startMinutes >= 0 && data.startMinutes <= 1439 &&
+        data.endMinutes is int && data.endMinutes > data.startMinutes && data.endMinutes <= 1440 &&
+        data.room is string && data.room.size() <= 80 &&
+        data.sessionType in ['THEORY', 'PRACTICAL', 'ONLINE'] &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStudyNote(data, userId) {
+      return data.userId == userId &&
+        data.courseId is string && data.courseId.size() >= 1 && data.courseId.size() <= 128 &&
+        data.courseTitleFa is string && data.courseTitleFa.size() >= 1 && data.courseTitleFa.size() <= 120 &&
+        data.courseTitleEn is string && data.courseTitleEn.size() <= 120 &&
+        isValidColorHex(data.colorHex) &&
+        data.titleFa is string && data.titleFa.size() >= 1 && data.titleFa.size() <= 150 &&
+        data.titleEn is string && data.titleEn.size() <= 150 &&
+        data.bodyFa is string && data.bodyFa.size() >= 1 && data.bodyFa.size() <= 4000 &&
+        data.bodyEn is string && data.bodyEn.size() <= 4000 &&
+        data.noteType in ['LECTURE', 'TIP', 'FORMULA', 'TASK'] &&
+        data.pinned is bool &&
+        data.completed is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- User-scoped subcollections ---
+
+    match /users/{userId}/profile/{prefId} {
+      allow get: if isOwner(userId) && isValidId(prefId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(prefId) &&
+        incoming().keys().hasAll(['userId', 'language', 'studentName', 'university', 'seeded', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'language', 'studentName', 'university', 'seeded', 'createdAt', 'updatedAt']) &&
+        isValidUserPrefs(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(prefId) &&
+        isValidUserPrefs(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['language', 'studentName', 'university', 'seeded', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(prefId);
+    }
+
+    match /users/{userId}/courses/{courseId} {
+      allow get: if isOwner(userId) && isValidId(courseId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(courseId) &&
+        incoming().keys().hasAll(['userId', 'titleFa', 'titleEn', 'professor', 'category', 'credits', 'colorHex', 'room', 'progressPercent', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'titleFa', 'titleEn', 'professor', 'category', 'credits', 'colorHex', 'room', 'progressPercent', 'createdAt', 'updatedAt']) &&
+        isValidCourse(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(courseId) &&
+        isValidCourse(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['titleFa', 'titleEn', 'professor', 'category', 'credits', 'colorHex', 'room', 'progressPercent', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(courseId);
+    }
+
+    match /users/{userId}/sessions/{sessionId} {
+      allow get: if isOwner(userId) && isValidId(sessionId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(sessionId) &&
+        incoming().keys().hasAll(['userId', 'courseId', 'courseTitleFa', 'courseTitleEn', 'professor', 'colorHex', 'dayOfWeek', 'startMinutes', 'endMinutes', 'room', 'sessionType', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'courseId', 'courseTitleFa', 'courseTitleEn', 'professor', 'colorHex', 'dayOfWeek', 'startMinutes', 'endMinutes', 'room', 'sessionType', 'createdAt', 'updatedAt']) &&
+        isValidClassSession(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(sessionId) &&
+        isValidClassSession(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['courseId', 'courseTitleFa', 'courseTitleEn', 'professor', 'colorHex', 'dayOfWeek', 'startMinutes', 'endMinutes', 'room', 'sessionType', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(sessionId);
+    }
+
+    match /users/{userId}/notes/{noteId} {
+      allow get: if isOwner(userId) && isValidId(noteId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(noteId) &&
+        incoming().keys().hasAll(['userId', 'courseId', 'courseTitleFa', 'courseTitleEn', 'colorHex', 'titleFa', 'titleEn', 'bodyFa', 'bodyEn', 'noteType', 'pinned', 'completed', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'courseId', 'courseTitleFa', 'courseTitleEn', 'colorHex', 'titleFa', 'titleEn', 'bodyFa', 'bodyEn', 'noteType', 'pinned', 'completed', 'createdAt', 'updatedAt']) &&
+        isValidStudyNote(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(noteId) &&
+        isValidStudyNote(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['courseId', 'courseTitleFa', 'courseTitleEn', 'colorHex', 'titleFa', 'titleEn', 'bodyFa', 'bodyEn', 'noteType', 'pinned', 'completed', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(noteId);
+    }
+  }
+}

@@ -1,0 +1,99 @@
+{
+  "entities": {
+    "UserPrefs": {
+      "title": "UserPrefs",
+      "description": "User language and semester preferences for Mohsen Dars Khan",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner" },
+        "language": { "type": "string", "enum": ["fa", "en"], "description": "Active UI language" },
+        "studentName": { "type": "string", "description": "Student display name" },
+        "university": { "type": "string", "description": "University name" },
+        "seeded": { "type": "boolean", "description": "Whether Term 1 Accounting starter data was loaded" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation (FieldValue.serverTimestamp())" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update (FieldValue.serverTimestamp())" }
+      },
+      "required": ["userId", "language", "studentName", "university", "seeded", "createdAt", "updatedAt"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "University course entry with bilingual titles and professor info",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner" },
+        "titleFa": { "type": "string", "description": "Course title in Persian" },
+        "titleEn": { "type": "string", "description": "Course title in English" },
+        "professor": { "type": "string", "description": "Instructor name" },
+        "category": { "type": "string", "enum": ["MAJOR", "BASIC", "GENERAL"], "description": "Course category" },
+        "credits": { "type": "integer", "description": "Course unit count (1-6)" },
+        "colorHex": { "type": "string", "description": "Hex accent color string" },
+        "room": { "type": "string", "description": "Default classroom or building" },
+        "progressPercent": { "type": "integer", "description": "Study progress percentage (0-100)" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "titleFa", "titleEn", "professor", "category", "credits", "colorHex", "room", "progressPercent", "createdAt", "updatedAt"]
+    },
+    "ClassSession": {
+      "title": "ClassSession",
+      "description": "Weekly class schedule entry linked to a course",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner" },
+        "courseId": { "type": "string", "description": "Associated course document ID" },
+        "courseTitleFa": { "type": "string", "description": "Denormalized Persian course title" },
+        "courseTitleEn": { "type": "string", "description": "Denormalized English course title" },
+        "professor": { "type": "string", "description": "Instructor name" },
+        "colorHex": { "type": "string", "description": "Denormalized hex color" },
+        "dayOfWeek": { "type": "integer", "description": "0=Saturday through 6=Friday" },
+        "startMinutes": { "type": "integer", "description": "Start time in minutes from midnight (0-1439)" },
+        "endMinutes": { "type": "integer", "description": "End time in minutes from midnight (1-1440)" },
+        "room": { "type": "string", "description": "Classroom or building" },
+        "sessionType": { "type": "string", "enum": ["THEORY", "PRACTICAL", "ONLINE"], "description": "Type of class session" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "courseId", "courseTitleFa", "courseTitleEn", "professor", "colorHex", "dayOfWeek", "startMinutes", "endMinutes", "room", "sessionType", "createdAt", "updatedAt"]
+    },
+    "StudyNote": {
+      "title": "StudyNote",
+      "description": "Course note, fine tip, formula, or exam/homework task",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner" },
+        "courseId": { "type": "string", "description": "Associated course document ID" },
+        "courseTitleFa": { "type": "string", "description": "Denormalized Persian course title" },
+        "courseTitleEn": { "type": "string", "description": "Denormalized English course title" },
+        "colorHex": { "type": "string", "description": "Denormalized hex color" },
+        "titleFa": { "type": "string", "description": "Note title in Persian" },
+        "titleEn": { "type": "string", "description": "Note title in English" },
+        "bodyFa": { "type": "string", "description": "Note content in Persian" },
+        "bodyEn": { "type": "string", "description": "Note content in English" },
+        "noteType": { "type": "string", "enum": ["LECTURE", "TIP", "FORMULA", "TASK"], "description": "Note category type" },
+        "pinned": { "type": "boolean", "description": "Pinned to top for quick review" },
+        "completed": { "type": "boolean", "description": "Completed state for tasks/reviews" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "courseId", "courseTitleFa", "courseTitleEn", "colorHex", "titleFa", "titleEn", "bodyFa", "bodyEn", "noteType", "pinned", "completed", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/{prefId}": {
+      "schema": { "$ref": "#/entities/UserPrefs" },
+      "description": "Stores user language preference and starter seeding flag"
+    },
+    "/users/{userId}/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/Course" },
+      "description": "User's semester courses"
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ClassSession" },
+      "description": "User's weekly class schedule sessions"
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/StudyNote" },
+      "description": "User's course notes, fine tips, formulas, and study tasks"
+    }
+  }
+}

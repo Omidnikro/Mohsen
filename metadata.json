@@ -1,0 +1,6 @@
+{
+  "name": "محسن درس خوان",
+  "description": "همراه درسی و برنامه‌ریز کلاسی ترم اول رشته حسابداری دانشگاه آزاد برای مدیریت دروس، اساتید، ساعات کلاس و جزوه‌ها",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
