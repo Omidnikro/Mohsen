@@ -63,6 +63,7 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import coil.compose.AsyncImage
 import com.example.R
+import com.google.firebase.FirebaseApp
 import com.example.i18n.LocalAppStrings
 import com.example.ui.components.LanguageTogglePill
 import com.example.ui.components.TelegramChipButton
@@ -86,6 +87,16 @@ private tailrec fun Context?.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+private fun resolveDefaultWebClientId(context: Context): String? {
+    val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+    if (resId == 0) return null
+    return try {
+        context.getString(resId).takeIf { it.isNotBlank() }
+    } catch (_: Exception) {
+        null
+    }
+}
+
 fun attemptAutoSignIn(
     context: Context,
     credentialManager: CredentialManager,
@@ -93,6 +104,10 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope,
 ) {
+    if (FirebaseApp.getApps(context).isEmpty()) {
+        onUnauthenticated()
+        return
+    }
     if (Firebase.auth.currentUser != null) {
         onAuthSuccess()
         return
@@ -101,9 +116,7 @@ fun attemptAutoSignIn(
         onUnauthenticated()
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = resolveDefaultWebClientId(context) ?: run {
         onUnauthenticated()
         return
     }
@@ -141,13 +154,15 @@ fun onGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {},
 ) {
+    if (FirebaseApp.getApps(context).isEmpty()) {
+        onAuthError("ورود گوگل در این نسخه آفلاین فعال نیست. همه امکانات بدون نیاز به حساب فعال هستند.")
+        return
+    }
     val activity = context.findActivity() ?: run {
         onAuthError("Unable to launch Google Sign-In without an Activity context")
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = resolveDefaultWebClientId(context) ?: run {
         onAuthError("Google Sign-In configuration missing: default_web_client_id not found")
         return
     }
@@ -190,7 +205,9 @@ fun performSignOut(
             } catch (e: Exception) {
                 Log.w("Auth", "Failed to clear credential state: ${e.message}")
             } finally {
-                Firebase.auth.signOut()
+                if (FirebaseApp.getApps(context).isNotEmpty()) {
+                    Firebase.auth.signOut()
+                }
                 onSignOutComplete()
             }
         }
